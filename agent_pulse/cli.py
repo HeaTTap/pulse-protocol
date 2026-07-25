@@ -295,6 +295,8 @@ def cmd_status(args) -> int:
     print(f"Collector OK at {base} — {len(sessions)} session(s)")
     for s in sessions:
         print(f"  [{s['status']:<11}] {s['source']:<12} {s['cwd'] or '?'}  ({s['last_summary'] or ''})")
+    from agent_pulse.collector.db import DB_PATH
+    print(f"\nData: {DB_PATH}")
     return 0
 
 

@@ -172,6 +172,7 @@ Everything is environment variables — set what you need, ignore the rest.
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
+| `PULSE_DB` | `~/.agent-pulse/events.db` | SQLite database file (events + sessions + history) |
 | `PULSE_COLLECTOR_URL` | `http://127.0.0.1:8765/api/events` | Where emitters send events |
 | `PULSE_COLLECTOR_TOKEN` | — | Require a bearer token (needed for non-loopback access) |
 | `PULSE_NTFY_TOPIC` | — | ntfy topic for phone push (also Telegram / webhook — see below) |

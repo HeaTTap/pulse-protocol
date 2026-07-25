@@ -5,8 +5,11 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 
+# Store the database in a stable per-user directory by default, NOT next to
+# the code — an installed package lives in site-packages, which gets wiped on
+# upgrade and may be read-only. Override with PULSE_DB.
 DB_PATH = Path(os.environ.get("PULSE_DB")
-               or Path(__file__).parent.parent.parent / "events.db")
+               or Path.home() / ".agent-pulse" / "events.db")
 
 # event_type -> session status. Events not listed leave status unchanged.
 STATUS_TRANSITIONS = {
@@ -47,6 +50,7 @@ def _now() -> str:
 
 
 def _connect() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
