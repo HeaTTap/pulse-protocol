@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 import urllib.request
+import shlex
 from pathlib import Path
 
 PKG_DIR = Path(__file__).parent
@@ -25,6 +26,36 @@ PULSE_MARKER = "hook_client.py"  # how we recognize our own entries
 def _hook_command() -> str:
     python = Path(sys.executable).as_posix()
     return f'"{python}" "{HOOK_PATH.as_posix()}"'
+
+
+def _extract_command(entry: dict, marker: str) -> str:
+    """Extract the command string containing marker from a hook entry dict."""
+    if "hooks" in entry and isinstance(entry["hooks"], list):
+        for h in entry["hooks"]:
+            if isinstance(h, dict) and marker in h.get("command", ""):
+                return h.get("command", "")
+    if isinstance(entry, dict) and marker in entry.get("command", ""):
+        return entry.get("command", "")
+    return ""
+
+
+def _is_entry_stale(entry: dict, marker: str, expected_command: str) -> bool:
+    """Return True if entry is missing, uses a non-existent interpreter, or differs from expected_command."""
+    cmd = _extract_command(entry, marker)
+    if not cmd:
+        return True
+    if cmd != expected_command:
+        return True
+    try:
+        parts = shlex.split(cmd, posix=(os.name != "nt"))
+    except Exception:
+        parts = cmd.split()
+    if not parts:
+        return True
+    interpreter_path = parts[0].strip('"').strip("'")
+    if not Path(interpreter_path).is_file():
+        return True
+    return False
 
 
 def _confirm(prompt: str, assume_yes: bool) -> bool:
@@ -52,8 +83,14 @@ def install_claude_code(project: bool, yes: bool) -> int:
     added = []
     for event in CLAUDE_HOOK_EVENTS:
         entries = hooks.setdefault(event, [])
-        if any(PULSE_MARKER in json.dumps(e) for e in entries):
-            continue  # already installed
+        pulse_entries = [e for e in entries if PULSE_MARKER in json.dumps(e)]
+        if any(not _is_entry_stale(e, PULSE_MARKER, command) for e in pulse_entries):
+            continue  # already installed and valid
+
+        if pulse_entries:
+            hooks[event] = [e for e in entries if PULSE_MARKER not in json.dumps(e)]
+            entries = hooks[event]
+
         entry = {"hooks": [{"type": "command", "command": command}]}
         if event in ("PreToolUse", "PostToolUse"):
             entry["matcher"] = "*"
@@ -107,6 +144,7 @@ def install_cursor(project: bool, yes: bool) -> int:
     command = f'"{python}" "{script}"'
     events = ["beforeSubmitPrompt", "beforeShellExecution", "beforeMCPExecution",
               "afterFileEdit", "stop"]
+    marker = "cursor_hook.py"
 
     config = {"version": 1, "hooks": {}}
     if target.exists():
@@ -117,8 +155,14 @@ def install_cursor(project: bool, yes: bool) -> int:
     added = []
     for event in events:
         entries = config["hooks"].setdefault(event, [])
-        if any("cursor_hook.py" in json.dumps(e) for e in entries):
+        pulse_entries = [e for e in entries if marker in json.dumps(e)]
+        if any(not _is_entry_stale(e, marker, command) for e in pulse_entries):
             continue
+
+        if pulse_entries:
+            config["hooks"][event] = [e for e in entries if marker not in json.dumps(e)]
+            entries = config["hooks"][event]
+
         entries.append({"command": command})
         added.append(event)
 
